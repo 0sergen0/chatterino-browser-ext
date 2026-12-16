@@ -1,10 +1,10 @@
 {
   "$schema": "https://json.schemastore.org/chrome-manifest",
   "name": "Chatterino Native Host",
-  "version": "1.8",
-  "description": "Replaces the chat on Twitch.tv with Chatterino.",
+  "version": "1.9",
+  "description": "Connects Twitch and Kick channels to Chatterino.",
   "permissions": ["tabs", "nativeMessaging", "storage"],
-  "host_permissions": ["*://*.twitch.tv/*"],
+  "host_permissions": ["*://*.twitch.tv/*", "*://*.kick.com/*"],
   "icons": {
     "256": "icon.png"
   },

@@ -17,6 +17,15 @@ const ignoredPages = new Set([
   'wallet',
 ]);
 
+const ignoredKickPages = new Set([
+  'categories',
+  'category',
+  'browse',
+  'following',
+  'search',
+  'settings',
+]);
+
 class AttachedWindows {
   /** @param {number} winID */
   static async isAttached(winID) {
@@ -117,18 +126,39 @@ class Settings {
   }
 }
 
-/// return channel name if it should contain a chat
-function matchChannelName(url) {
+/// return channel type and name if the URL should contain a chat
+function matchChannel(url) {
   if (!url) return undefined;
 
   const [, channelName] =
     url.match(/^https?:\/\/(?:www\.)?twitch\.tv\/(\w+)\/?(?:\?.*)?$/) ?? [];
 
   if (channelName && !ignoredPages.has(channelName)) {
-    return channelName;
+    return { type: 'twitch', name: channelName };
+  }
+
+  const [, kickChannelName] =
+    url.match(/^https?:\/\/(?:www\.)?kick\.com\/([\w.-]+)\/?(?:[?#].*)?$/i) ??
+    [];
+
+  if (kickChannelName && !ignoredKickPages.has(kickChannelName.toLowerCase())) {
+    return { type: 'kick', name: kickChannelName.toLowerCase() };
   }
 
   return undefined;
+}
+
+function sendChannelSelect(channel, windowId) {
+  const port = getPort();
+  if (port) {
+    port.postMessage({
+      action: 'select',
+      type: channel.type,
+      name: channel.name,
+      winId: String(windowId),
+      version: 0,
+    });
+  }
 }
 
 const appName = 'com.chatterino.chatterino';
@@ -248,9 +278,12 @@ chrome.windows.onFocusChanged.addListener(async windowId => {
 
 // attach or detach from tab
 async function onTabSelected(url, tab) {
-  let channelName = matchChannelName(url);
+  const channel = matchChannel(url);
 
-  if (!channelName) {
+  if (channel?.type === 'kick') {
+    // Kick has no Twitch-style injected chat script, so update Watching here.
+    sendChannelSelect(channel, tab.windowId);
+  } else if (!channel) {
     // detach from window
     await tryDetach(tab.windowId);
   }
@@ -310,17 +343,9 @@ chrome.runtime.onMessage.addListener((message, sender, callback) => {
       chrome.windows.get(sender.tab.windowId, {}, window => {
         if (!window.focused) return;
 
-        let data = {
-          action: 'select',
-          type: 'twitch',
-          winId: sender.tab.windowId,
-          version: 0,
-          name: matchChannelName(sender.tab.url),
-        };
-        let port = getPort();
-
-        if (port) {
-          port.postMessage(data);
+        const channel = matchChannel(sender.tab.url);
+        if (channel) {
+          sendChannelSelect(channel, sender.tab.windowId);
         }
       });
       break;
@@ -349,7 +374,7 @@ chrome.runtime.onMessage.addListener((message, sender, callback) => {
 
         // attach to window
         await tryAttach(sender.tab.windowId, window.state == 'fullscreen', {
-          name: matchChannelName(sender.tab.url),
+          name: matchChannel(sender.tab.url)?.name,
           size: size,
         });
       });
@@ -438,19 +463,28 @@ async function syncTabs() {
 
   let previousTabs = await getPreviousTabs();
 
-  const tabs = await chrome.tabs.query({ url: '*://*.twitch.tv/*' });
+  const tabs = await chrome.tabs.query({
+    url: ['*://*.twitch.tv/*', '*://*.kick.com/*'],
+  });
+  const channels = tabs.map(t => matchChannel(t.url)).filter(Boolean);
   const currentTabs = new Set(
-    tabs.map(t => matchChannelName(t.url)).filter(Boolean),
+    channels.map(channel => `${channel.type}:${channel.name}`),
   );
   if (compareTabs(previousTabs, currentTabs)) {
     return;
   }
   previousTabs = currentTabs;
-  console.log('sending updated tabs:', currentTabs);
+  const twitchChannels = channels
+    .filter(channel => channel.type === 'twitch')
+    .map(channel => channel.name);
+  const kickChannels = channels
+    .filter(channel => channel.type === 'kick')
+    .map(channel => channel.name);
+  console.log('sending updated tabs:', { twitchChannels, kickChannels });
 
   const port = getPort();
   if (port) {
-    port.postMessage({ action: 'sync', twitchChannels: [...currentTabs] });
+    port.postMessage({ action: 'sync', twitchChannels, kickChannels });
   }
 
   await setPreviousTabs(previousTabs);
