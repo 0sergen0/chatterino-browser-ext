@@ -1,0 +1,44 @@
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: "27 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync-browser-extension
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out fork
+        uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - name: Merge latest Chatterino extension changes
+        run: |
+          git fetch https://github.com/Chatterino/chatterino-browser-ext.git master
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              merge --no-edit FETCH_HEAD
+
+      - name: Open or update upstream sync pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ github.token }}
+          branch: automation/upstream-sync
+          delete-branch: true
+          base: master
+          title: "Sync latest Chatterino browser extension changes"
+          commit-message: "Merge latest Chatterino browser extension changes"
+          body: |
+            Automated update from `Chatterino/chatterino-browser-ext:master`.
+
+            Review the merge and confirm Kick channel detection still works before merging and publishing a new release.
