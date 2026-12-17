@@ -10,15 +10,15 @@ Browser extension for [Firefox][firefox-addon] and [Chrome][chrome-ext] that pro
 - Provide the currently watched channel for display in the "watching" split.
 - Provide open Twitch and Kick channels to Chatterino so their chats can be kept available in the "watching" split.
 
-Kick channel selection requires a Chatterino build that accepts `type: 'kick'` native messages. When loading this extension unpacked, copy its ID from `chrome://extensions` and add it under **Settings → General → Extra extension IDs** in Chatterino, then restart Chatterino and the browser.
+Use this extension with [Chatterino7 v0.3.0 or newer from this fork](https://github.com/0sergen0/chatterino7/releases). Its built-in allowlist recognizes the fixed Chromium extension ID, so **Extra Extension IDs** can stay empty.
 
 ## Contributing
 
-Since this extension doesn't have a build step, you can load the extension directly in your browser.
+Run `pnpm build` to prepare the browser packages.
 
-On Firefox, go to the `about:debugging` page, click on `This Firefox`, click on `Load Temporary Add-on...` and select the `manifest.json` from the `src` folder.
+On Firefox, open `about:debugging`, select **This Firefox**, then **Load Temporary Add-on…** and choose `build/firefox/manifest.json`.
 
-On Chrome, go to `chrome://extensions`, enable `Developer mode` in the top right, click on `Load unpacked` and select the `src` folder from this repository.
+In a Chromium-based browser, open its extensions page, enable **Developer mode**, select **Load unpacked**, and choose `build/chrome`.
 
 We use `prettier` to format the code files. Run `pnpm format` to format all files.
 

@@ -20,9 +20,10 @@ const mapManifest = async (path, fn) => {
 // The manifest in src/ currently supports both browsers, but will show warnings
 // about unsupported/unknown features. In "release" builds (i.e. builds
 // submitted to the respective store), these unknown keys are deleted.
-mapManifest('build/firefox/manifest.json', json => {
+await mapManifest('build/firefox/manifest.json', json => {
+  delete json.key; // Chromium-only identity; Firefox uses the Gecko ID.
   delete json.background.service_worker;
 });
-mapManifest('build/chrome/manifest.json', json => {
+await mapManifest('build/chrome/manifest.json', json => {
   delete json.background.scripts;
 });
