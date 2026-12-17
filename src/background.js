@@ -18,12 +18,27 @@ const ignoredPages = new Set([
 ]);
 
 const ignoredKickPages = new Set([
+  'advertising-policy',
+  'browse',
   'categories',
   'category',
-  'browse',
+  'community-guidelines',
+  'cookie-policy',
+  'dmca-policy',
+  'drops',
+  'events',
   'following',
+  'kick-drops-terms',
+  'kicks-usage-policy',
+  'leaderboards',
+  'login',
+  'partner-terms-and-conditions',
+  'privacy-policy',
   'search',
   'settings',
+  'subscriptions',
+  'terms-of-service',
+  'verify-new-email',
 ]);
 
 class AttachedWindows {
