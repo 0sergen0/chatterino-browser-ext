@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/chrome-manifest",
   "name": "Chatterino Native Host",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzB+aWvtnqj1F+jTcsNOANRZL/3aRSnuGPikXHnjdZaDBOXfTrUQX3x+hjfjpZwe8Cd1Wi/12ysILsjFzpKW9+eYcmnTbcflmNLsbOvy8wPESrEP5M2seIfsTsuk5vQC33hef3qZI1xx4tP60mC212yKYe9WXxKVyKBPdbwFTtP1IHFrFC5E9ojVZYj8bAr+to/8r624wn3/ITtJorsEYAD8forv96Bes9BltoDyUCA/9HboiyxjJxmfPe6qwP23hBFgG/oSy9UAg6V2US5E8pqe+5z5741+vMCO7X97KZjEwqugLjgZtXu5uJruzN3yerijQftNJK55DK0LLLfcaDwIDAQAB",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "description": "Connects Twitch and Kick channels to Chatterino.",
   "permissions": ["tabs", "nativeMessaging", "storage"],
   "host_permissions": ["*://*.twitch.tv/*", "*://*.kick.com/*"],

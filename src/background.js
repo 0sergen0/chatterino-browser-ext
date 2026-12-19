@@ -195,10 +195,15 @@ function getPort() {
 function connectPort() {
   port = chrome.runtime.connectNative(appName);
   console.debug('port connected');
+  void syncTabs(true);
 
   port.onMessage.addListener(msg => {
     if (typeof msg === 'object' && msg.type === 'status') {
       switch (msg.status) {
+        case 'app-ready':
+          void restoreWatching();
+          void syncTabs(true);
+          break;
         case 'exiting-host':
           console.info(
             `Native host is exiting: '${msg.reason ?? '<unknown>'}'`,
@@ -438,7 +443,7 @@ async function setPreviousTabs(tabs) {
   await chrome.storage.session.set({ previousTabs: [...tabs] });
 }
 
-async function syncTabs() {
+async function syncTabs(force = false) {
   function compareTabs(lhs, rhs) {
     if (lhs.size !== rhs.size) {
       return false;
@@ -461,7 +466,7 @@ async function syncTabs() {
   const currentTabs = new Set(
     channels.map(channel => `${channel.type}:${channel.name}`),
   );
-  if (compareTabs(previousTabs, currentTabs)) {
+  if (!force && compareTabs(previousTabs, currentTabs)) {
     return;
   }
   previousTabs = currentTabs;
@@ -489,3 +494,19 @@ chrome.tabs.onUpdated.addListener((id, changeInfo) => {
     syncTabs();
   }
 });
+
+// Chatterino requests the current selection when its receiver becomes ready.
+// This also runs once when the extension starts.
+async function restoreWatching() {
+  const window = await chrome.windows
+    .getLastFocused({ windowTypes: ['normal'] })
+    .catch(() => null);
+  if (!window) return;
+  const tabs = await chrome.tabs.query({ windowId: window.id, active: true });
+  const channel = matchChannel(tabs[0]?.url);
+  if (channel) sendChannelSelect(channel, window.id);
+}
+void restoreWatching();
+
+// Keep the event-driven native connection ready even on a non-channel page.
+getPort();
