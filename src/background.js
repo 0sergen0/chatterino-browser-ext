@@ -232,29 +232,37 @@ function disconnectPort() {
   }
 }
 
-// tab activated
-chrome.tabs.onActivated.addListener(async activeInfo => {
-  const tab = await chrome.tabs.get(activeInfo.tabId);
-  if (!tab || !tab.url) return;
+// Read the current selection after asynchronous browser events. A highlighted
+// tab can belong to a multi-selection without being the active tab.
+async function focusedTab(windowId) {
+  const [window, tabs] = await Promise.all([
+    chrome.windows.get(windowId),
+    chrome.tabs.query({ windowId, active: true }),
+  ]).catch(() => [null, []]);
+  return window?.focused ? tabs[0] : undefined;
+}
 
-  const window = await chrome.windows.get(tab.windowId, {});
-  if (!window.focused) return;
+async function updateWatching(windowId, expectedTabId) {
+  const tab = await focusedTab(windowId);
+  if (!tab?.url || (expectedTabId !== undefined && tab.id !== expectedTabId)) {
+    return;
+  }
+  const channel = matchChannel(tab.url);
+  if (channel) {
+    sendChannelSelect(channel, windowId);
+  } else {
+    await tryDetach(windowId);
+  }
+}
 
-  if (debugCalls) console.log('onActivated');
+chrome.tabs.onActivated.addListener(({ windowId, tabId }) =>
+  updateWatching(windowId, tabId),
+);
 
-  await onTabSelected(tab.url, tab);
-});
-
-// url changed
-chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
-  if (!tab.highlighted) return;
-
-  const window = await chrome.windows.get(tab.windowId, {});
-  if (!window.focused) return;
-
-  if (debugCalls) console.log('onUpdated');
-
-  onTabSelected(tab.url, tab);
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (tab.active && (change.url || change.status === 'complete')) {
+    return updateWatching(tab.windowId, tabId);
+  }
 });
 
 // tab detached
@@ -271,38 +279,9 @@ chrome.windows.onRemoved.addListener(async windowId => {
   await tryDetach(windowId);
 });
 
-// window selected
-chrome.windows.onFocusChanged.addListener(async windowId => {
-  console.log(windowId);
-  if (windowId == -1) return;
-
-  // this returns all tabs when the query fails
-  const tabs = await chrome.tabs.query({
-    windowId: windowId,
-    highlighted: true,
-  });
-  if (tabs.length === 1) {
-    let tab = tabs[0];
-
-    const window = await chrome.windows.get(tab.windowId);
-    if (debugCalls) console.log('onFocusChanged');
-
-    await onTabSelected(tab.url, tab);
-  }
+chrome.windows.onFocusChanged.addListener(windowId => {
+  if (windowId >= 0) return updateWatching(windowId);
 });
-
-// attach or detach from tab
-async function onTabSelected(url, tab) {
-  const channel = matchChannel(url);
-
-  if (channel?.type === 'kick') {
-    // Kick has no Twitch-style injected chat script, so update Watching here.
-    sendChannelSelect(channel, tab.windowId);
-  } else if (!channel) {
-    // detach from window
-    await tryDetach(tab.windowId);
-  }
-}
 
 function isFirefox() {
   // Only Firefox has browser.*
@@ -355,18 +334,11 @@ chrome.runtime.onMessage.addListener((message, sender, callback) => {
       return true;
       break;
     case 'location-updated':
-      chrome.windows.get(sender.tab.windowId, {}, window => {
-        if (!window.focused) return;
-
-        const channel = matchChannel(sender.tab.url);
-        if (channel) {
-          sendChannelSelect(channel, sender.tab.windowId);
-        }
-      });
+      void updateWatching(sender.tab.windowId, sender.tab.id);
       break;
     case 'chat-resized':
       // is tab highlighted
-      if (!sender.tab.highlighted) return;
+      if (!sender.tab.active) return;
 
       // is window focused
       chrome.windows.get(sender.tab.windowId, {}, async window => {
@@ -388,7 +360,7 @@ chrome.runtime.onMessage.addListener((message, sender, callback) => {
         };
 
         // attach to window
-        await tryAttach(sender.tab.windowId, window.state == 'fullscreen', {
+        await tryAttach(sender.tab, window.state == 'fullscreen', {
           name: matchChannel(sender.tab.url)?.name,
           size: size,
         });
@@ -401,7 +373,8 @@ chrome.runtime.onMessage.addListener((message, sender, callback) => {
 });
 
 // attach chatterino to a chrome window
-async function tryAttach(windowId, fullscreen, data) {
+async function tryAttach(tab, fullscreen, data) {
+  const windowId = tab.windowId;
   console.log('tryAttach ' + windowId);
 
   data.action = 'select';
@@ -415,6 +388,9 @@ async function tryAttach(windowId, fullscreen, data) {
   data.type = 'twitch';
   data.winId = '' + windowId;
   data.version = 0;
+
+  const active = await focusedTab(windowId);
+  if (active?.id !== tab.id || active.url !== tab.url || !data.name) return;
 
   let port = getPort();
 
