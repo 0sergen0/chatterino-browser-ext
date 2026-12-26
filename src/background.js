@@ -163,10 +163,9 @@ function matchChannel(url) {
   return undefined;
 }
 
-function sendChannelSelect(channel, windowId) {
-  const port = getPort();
-  if (port) {
-    port.postMessage({
+function sendChannelSelect(channel, windowId, targetPort = getPort()) {
+  if (targetPort && targetPort === port) {
+    targetPort.postMessage({
       action: 'select',
       type: channel.type,
       name: channel.name,
@@ -193,16 +192,17 @@ function getPort() {
 
 // connect to port
 function connectPort() {
-  port = chrome.runtime.connectNative(appName);
+  const connectedPort = chrome.runtime.connectNative(appName);
+  port = connectedPort;
   console.debug('port connected');
-  void syncTabs(true);
 
-  port.onMessage.addListener(msg => {
+  connectedPort.onMessage.addListener(msg => {
+    if (port !== connectedPort) return;
     if (typeof msg === 'object' && msg.type === 'status') {
       switch (msg.status) {
         case 'app-ready':
-          void restoreWatching();
-          void syncTabs(true);
+          void restoreWatching(connectedPort);
+          void syncTabs(true, connectedPort);
           break;
         case 'exiting-host':
           console.info(
@@ -217,13 +217,13 @@ function connectPort() {
       console.log(msg);
     }
   });
-  port.onDisconnect.addListener(e => {
+  connectedPort.onDisconnect.addListener(e => {
     console.debug(
       'port disconnected',
       e?.error ?? e ?? chrome.runtime.lastError,
     );
 
-    port = null;
+    if (port === connectedPort) port = null;
   });
 }
 
@@ -443,7 +443,7 @@ async function setPreviousTabs(tabs) {
   await chrome.storage.session.set({ previousTabs: [...tabs] });
 }
 
-async function syncTabs(force = false) {
+async function syncTabs(force = false, expectedPort = null) {
   function compareTabs(lhs, rhs) {
     if (lhs.size !== rhs.size) {
       return false;
@@ -478,12 +478,13 @@ async function syncTabs(force = false) {
     .map(channel => channel.name);
   console.log('sending updated tabs:', { twitchChannels, kickChannels });
 
-  const port = getPort();
-  if (port) {
-    port.postMessage({ action: 'sync', twitchChannels, kickChannels });
+  // A reply to app-ready must never open another host if its GUI closed
+  // while the browser queries were in flight.
+  const targetPort = expectedPort ?? getPort();
+  if (targetPort && targetPort === port) {
+    targetPort.postMessage({ action: 'sync', twitchChannels, kickChannels });
+    await setPreviousTabs(previousTabs);
   }
-
-  await setPreviousTabs(previousTabs);
 }
 syncTabs();
 
@@ -497,16 +498,19 @@ chrome.tabs.onUpdated.addListener((id, changeInfo) => {
 
 // Chatterino requests the current selection when its receiver becomes ready.
 // This also runs once when the extension starts.
-async function restoreWatching() {
+async function restoreWatching(expectedPort = null) {
   const window = await chrome.windows
     .getLastFocused({ windowTypes: ['normal'] })
     .catch(() => null);
   if (!window) return;
   const tabs = await chrome.tabs.query({ windowId: window.id, active: true });
   const channel = matchChannel(tabs[0]?.url);
-  if (channel) sendChannelSelect(channel, window.id);
+  if (channel) {
+    if (expectedPort) {
+      sendChannelSelect(channel, window.id, expectedPort);
+    } else {
+      sendChannelSelect(channel, window.id);
+    }
+  }
 }
 void restoreWatching();
-
-// Keep the event-driven native connection ready even on a non-channel page.
-getPort();
