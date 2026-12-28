@@ -19,6 +19,7 @@
     directory: true,
     videos: true,
     prime: true,
+    search: true,
   };
 
   let errors = {};
@@ -32,7 +33,10 @@
     );
 
     let channelName;
-    if (match && ((channelName = match[1]), !ignoredPages[channelName])) {
+    if (
+      match &&
+      ((channelName = match[1]), !ignoredPages[channelName.toLowerCase()])
+    ) {
       return channelName;
     }
 

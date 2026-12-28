@@ -9,6 +9,7 @@ const ignoredPages = new Set([
   'payments',
   'popout',
   'prime',
+  'search',
   'settings',
   'store',
   'subscriptions',
@@ -148,7 +149,7 @@ function matchChannel(url) {
   const [, channelName] =
     url.match(/^https?:\/\/(?:www\.)?twitch\.tv\/(\w+)\/?(?:\?.*)?$/) ?? [];
 
-  if (channelName && !ignoredPages.has(channelName)) {
+  if (channelName && !ignoredPages.has(channelName.toLowerCase())) {
     return { type: 'twitch', name: channelName };
   }
 
